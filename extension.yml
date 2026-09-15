@@ -142,91 +142,6 @@ provides:
       description: "Install ceremony: verify Linear MCP wiring, OAuth, gh CLI, local git hooks, and the GitHub Action (FR-027). Prints a structured dependency report per FR-018b; no silent failures."
 
   # -------------------------------------------------------------------------
-  # `hooks:` — auto-registered into the consumer's `.specify/extensions.yml`
-  # at install time so every lifecycle command triggers a full reconcile.
-  #
-  # Per FR-031, all six relevant `after_*` hooks are registered with
-  # `optional: false` — every `/speckit-*` command pings Linear without an
-  # operator prompt (the "memory just works" default). The operator can
-  # disable any individual hook by editing `.specify/extensions.yml`
-  # (`enabled: false`); the bridge MUST honour that on re-install.
-  #
-  # All six hooks point at the same command (`speckit.linear.push`)
-  # because reconcile is the single convergent operation — there is no
-  # per-phase specialisation. The host agent runs `speckit-taskstoissues`'s
-  # post-execution machinery to translate the dot-name into
-  # `/spec-kit-linear-push` and dispatch it.
-  #
-  # NO `before_*` hooks: this extension never pre-empts a lifecycle step,
-  # it only follows them. (Contrast with speckit-red-team, which gates
-  # `before_plan` via Principle VIII.)
-  # -------------------------------------------------------------------------
-  hooks:
-
-    # After `/speckit-specify` — the new spec Issue gets created (or
-    # re-discovered by `speckit-spec:NNN` label per FR-004b) and lands in
-    # the "Specifying" workflow state with `phase:specifying` label.
-    after_specify:
-      - command: "speckit.linear.push"
-        description: "Reconcile after /speckit-specify so the new spec Issue exists in Linear with the correct initial phase."
-        prompt: "Reconciling spec.md → Linear..."
-        optional: false
-        enabled: true
-
-    # After `/speckit-clarify` — each `### Session YYYY-MM-DD` block
-    # under `## Clarifications` becomes one idempotent comment on the
-    # spec Issue (FR-015); the phase label stays Clarifying until
-    # `/speckit-plan` ratifies the answers into `spec.md`.
-    after_clarify:
-      - command: "speckit.linear.push"
-        description: "Reconcile after /speckit-clarify so ratified Q/A bullets appear as comments on the spec Issue."
-        prompt: "Reconciling clarification rounds → Linear comments..."
-        optional: false
-        enabled: true
-
-    # After `/speckit-plan` — the spec Issue's workflow state moves to
-    # Planning; the memory block (FR-004) refreshes; plan section
-    # summaries are mirrored as comments per FR-008.
-    after_plan:
-      - command: "speckit.linear.push"
-        description: "Reconcile after /speckit-plan so the spec Issue advances to Planning and plan summaries appear as comments."
-        prompt: "Reconciling plan.md → Linear..."
-        optional: false
-        enabled: true
-
-    # After `/speckit-tasks` — Phase N sub-issues materialise under the
-    # spec Issue (FR-005), checklists populate (FR-006), and
-    # inter-task-phase blocking relations are written (FR-007). This is
-    # the hook that does the most Linear work in a typical lifecycle.
-    after_tasks:
-      - command: "speckit.linear.push"
-        description: "Reconcile after /speckit-tasks so each Phase N becomes a Linear sub-issue with the right checklist and blocking relations."
-        prompt: "Reconciling tasks.md → Linear sub-issues..."
-        optional: false
-        enabled: true
-
-    # After `/speckit-implement` — checklist completion state in each
-    # task-phase sub-issue refreshes (read-only mirror — FR-006 makes the
-    # one-way semantics obvious to the operator); the memory block's
-    # current-task pointer (FR-004) updates.
-    after_implement:
-      - command: "speckit.linear.push"
-        description: "Reconcile after /speckit-implement so checklist completion state and current-task memory refresh in Linear."
-        prompt: "Reconciling implementation progress → Linear..."
-        optional: false
-        enabled: true
-
-    # After `/speckit-analyze` — analyze findings post as comments on
-    # the spec Issue (FR-008); the spec advances toward Ready-to-merge
-    # if the PR layer (FR-027/FR-028) is wired.
-    after_analyze:
-      - command: "speckit.linear.push"
-        description: "Reconcile after /speckit-analyze so analyze findings appear as comments on the spec Issue."
-        prompt: "Reconciling analyze findings → Linear comments..."
-        optional: false
-        enabled: true
-
-  # -------------------------------------------------------------------------
   # `config:` — INFORMATIONAL per the recon report.
   # The CLI does NOT auto-scaffold this file on install (extensions.py
   # never reads `config[].template` to rename/copy it). The runtime config
@@ -244,6 +159,92 @@ provides:
       template: "config-template.yml"
       description: "Per-repo Linear binding: team_id, project_id, workflow_state_uuids map (FR-002, FR-032), seed status. Committed to the consumer repo so the binding is self-describing across clones."
       required: true
+
+# -------------------------------------------------------------------------
+# `hooks:` — auto-registered into the consumer's `.specify/extensions.yml`
+# at install time so every lifecycle command triggers a full reconcile.
+#
+# Per FR-031, all six relevant `after_*` hooks are registered with
+# `optional: false` — every `/speckit-*` command pings Linear without an
+# operator prompt (the "memory just works" default). The operator can
+# disable any individual hook by editing `.specify/extensions.yml`
+# (`enabled: false`); the bridge MUST honour that on re-install.
+#
+# All six hooks point at the same command (`speckit.linear.push`)
+# because reconcile is the single convergent operation — there is no
+# per-phase specialisation. The host agent runs `speckit-taskstoissues`'s
+# post-execution machinery to translate the dot-name into
+# `/spec-kit-linear-push` and dispatch it.
+#
+# NO `before_*` hooks: this extension never pre-empts a lifecycle step,
+# it only follows them. (Contrast with speckit-red-team, which gates
+# `before_plan` via Principle VIII.)
+# -------------------------------------------------------------------------
+hooks:
+
+  # After `/speckit-specify` — the new spec Issue gets created (or
+  # re-discovered by `speckit-spec:NNN` label per FR-004b) and lands in
+  # the "Specifying" workflow state with `phase:specifying` label.
+  after_specify:
+    - command: "speckit.linear.push"
+      description: "Reconcile after /speckit-specify so the new spec Issue exists in Linear with the correct initial phase."
+      prompt: "Reconciling spec.md → Linear..."
+      optional: false
+      enabled: true
+
+  # After `/speckit-clarify` — each `### Session YYYY-MM-DD` block
+  # under `## Clarifications` becomes one idempotent comment on the
+  # spec Issue (FR-015); the phase label stays Clarifying until
+  # `/speckit-plan` ratifies the answers into `spec.md`.
+  after_clarify:
+    - command: "speckit.linear.push"
+      description: "Reconcile after /speckit-clarify so ratified Q/A bullets appear as comments on the spec Issue."
+      prompt: "Reconciling clarification rounds → Linear comments..."
+      optional: false
+      enabled: true
+
+  # After `/speckit-plan` — the spec Issue's workflow state moves to
+  # Planning; the memory block (FR-004) refreshes; plan section
+  # summaries are mirrored as comments per FR-008.
+  after_plan:
+    - command: "speckit.linear.push"
+      description: "Reconcile after /speckit-plan so the spec Issue advances to Planning and plan summaries appear as comments."
+      prompt: "Reconciling plan.md → Linear..."
+      optional: false
+      enabled: true
+
+  # After `/speckit-tasks` — Phase N sub-issues materialise under the
+  # spec Issue (FR-005), checklists populate (FR-006), and
+  # inter-task-phase blocking relations are written (FR-007). This is
+  # the hook that does the most Linear work in a typical lifecycle.
+  after_tasks:
+    - command: "speckit.linear.push"
+      description: "Reconcile after /speckit-tasks so each Phase N becomes a Linear sub-issue with the right checklist and blocking relations."
+      prompt: "Reconciling tasks.md → Linear sub-issues..."
+      optional: false
+      enabled: true
+
+  # After `/speckit-implement` — checklist completion state in each
+  # task-phase sub-issue refreshes (read-only mirror — FR-006 makes the
+  # one-way semantics obvious to the operator); the memory block's
+  # current-task pointer (FR-004) updates.
+  after_implement:
+    - command: "speckit.linear.push"
+      description: "Reconcile after /speckit-implement so checklist completion state and current-task memory refresh in Linear."
+      prompt: "Reconciling implementation progress → Linear..."
+      optional: false
+      enabled: true
+
+  # After `/speckit-analyze` — analyze findings post as comments on
+  # the spec Issue (FR-008); the spec advances toward Ready-to-merge
+  # if the PR layer (FR-027/FR-028) is wired.
+  after_analyze:
+    - command: "speckit.linear.push"
+      description: "Reconcile after /speckit-analyze so analyze findings appear as comments on the spec Issue."
+      prompt: "Reconciling analyze findings → Linear comments..."
+      optional: false
+      enabled: true
+
 
 # ---------------------------------------------------------------------------
 # `tags:` — free-form catalog metadata. No framework behaviour depends on
