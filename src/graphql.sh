@@ -105,10 +105,10 @@ graphql::_log_warn() {
 #      scalar; the file is gitignored so the key never leaks.
 #   3. .env file in the current working directory (the local dev path).
 #
-# The .env load is scoped — we toggle `set -a` only for the duration of the
-# `source` so unrelated variables from .env don't leak into the calling
-# environment. Sourcing .env in a subshell wouldn't work because the export has
-# to land in *this* process.
+# The .env load is scoped — we parse out only the LINEAR_API_KEY scalar, so
+# unrelated variables from .env never reach the calling environment and a
+# malformed line elsewhere in the file cannot execute or abort us. The export
+# has to land in *this* process, so the read is deliberately not subshelled.
 #
 # Exits 2 if no key can be resolved (constitution Principle VIII — never fail
 # silently; surface the exact remediation).
@@ -144,12 +144,30 @@ graphql::_load_api_key() {
     fi
 
     if [[ -f .env ]]; then
-        # .env is consumer-supplied and not statically analysable;
-        # SC1091 below acknowledges shellcheck cannot follow the source.
-        set -a
-        # shellcheck disable=SC1091
-        source .env
-        set +a
+        # Read line-by-line rather than `set -a; source .env`. .env is
+        # consumer-supplied: an unquoted value with a space (e.g.
+        # `FOO=-i some_module`) is parsed by the shell as an assignment
+        # prefix plus a command, and the resulting 127 aborts this script
+        # under `set -e` before the key is ever resolved. Parsing only the
+        # LINEAR_API_KEY scalar also keeps unrelated variables from leaking
+        # into the calling environment, which `set -a` did not.
+        local line val
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            [[ "$line" =~ ^[[:space:]]*# ]] && continue
+            [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?LINEAR_API_KEY= ]] || continue
+            val="${line#*=}"
+            val="${val%$'\r'}"
+            # Strip surrounding quotes if present.
+            if [[ "$val" == \"*\" ]]; then
+                val="${val#\"}"; val="${val%\"}"
+            elif [[ "$val" == \'*\' ]]; then
+                val="${val#\'}"; val="${val%\'}"
+            fi
+            if [[ -n "$val" ]]; then
+                LINEAR_API_KEY="$val"
+                export LINEAR_API_KEY
+            fi
+        done < .env
     fi
 
     if [[ -z "${LINEAR_API_KEY:-}" ]]; then
