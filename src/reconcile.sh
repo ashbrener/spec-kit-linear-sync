@@ -1121,7 +1121,14 @@ reconcile::_compose_spec_title() {
     local spec_md="${spec_dir%/}/spec.md"
 
     local name
-    name="$(parser::spec_h1_name "$spec_md")"
+    # Frontmatter `title:` first: repos that carry a YAML frontmatter (Obsidian
+    # vaults, doc-standard repos) keep the canonical human title there, and it
+    # is a better source than any heading heuristic. Absent frontmatter leaves
+    # the original cascade untouched.
+    name="$(parser::spec_frontmatter_title "$spec_md")"
+    if [[ -z "$name" ]]; then
+        name="$(parser::spec_h1_name "$spec_md")"
+    fi
     if [[ -z "$name" ]]; then
         name="$(reconcile::_first_sentence "$(reconcile::_extract_input "$spec_md" 2>/dev/null)")"
     fi

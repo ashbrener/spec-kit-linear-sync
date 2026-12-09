@@ -17,6 +17,7 @@
 #   parser::spec_owner_line <spec_md_path>            (010 — author attribution)
 #   parser::spec_git_first_author <spec_dir>          (010)
 #   parser::resolve_author <spec_dir> [<spec_md>]     (010)
+#   parser::spec_frontmatter_title <spec_md_path>     (readable titles)
 #   parser::spec_h1_name <spec_md_path>               (012 — readable titles)
 #
 # Implements the filesystem-side parser invariants documented in
@@ -697,6 +698,36 @@ parser::resolve_author() {
     fi
 
     printf '%s\t%s' "$identity" "$source"
+}
+
+# ---------------------------------------------------------------------------
+# parser::spec_frontmatter_title <spec_md_path>   (readable titles)
+#
+# Echo the `title:` value from spec.md's YAML frontmatter, or nothing.
+#
+# Only a frontmatter block that starts on line 1 with a bare `---` is
+# considered, and only a top-level (column-0) `title:` key inside it — an
+# indented `title:` belongs to a nested mapping and is ignored. Surrounding
+# single or double quotes and trailing whitespace are stripped. Files with no
+# frontmatter, or whose frontmatter has no `title:`, echo nothing and return 0,
+# so the caller's existing cascade is unaffected.
+# ---------------------------------------------------------------------------
+parser::spec_frontmatter_title() {
+    local spec_md="$1"
+    [[ -f "$spec_md" ]] || return 0
+    awk '
+        NR == 1 { if ($0 != "---") exit; in_fm = 1; next }
+        in_fm && $0 == "---" { exit }
+        in_fm && /^title:[[:space:]]*/ {
+            line = $0
+            sub(/^title:[[:space:]]*/, "", line)
+            sub(/[[:space:]]+$/, "", line)
+            if (line ~ /^".*"$/) { line = substr(line, 2, length(line) - 2) }
+            else if (line ~ /^\x27.*\x27$/) { line = substr(line, 2, length(line) - 2) }
+            if (line != "") { print line }
+            exit
+        }
+    ' "$spec_md"
 }
 
 # ---------------------------------------------------------------------------
