@@ -6,6 +6,7 @@
 # Public functions (all prefixed `parser::`):
 #   parser::feature_number <spec_dir>
 #   parser::short_name <spec_dir>
+#   parser::spec_frontmatter_value <spec_md_path> <key>
 #   parser::lifecycle_phase <spec_dir> [pr_state]
 #   parser::task_phases <tasks_md_path>
 #   parser::tasks_in_phase <tasks_md_path> <phase_index>
@@ -233,6 +234,24 @@ parser::lifecycle_phase() {
             ;;
     esac
 
+    # No PR signal at all (repo without feature branches, or a spec whose
+    # branch was never created): fall back to the spec's own declared status.
+    # `spec_status: implemented` in frontmatter is an explicit statement that
+    # the work is done, so the spec should not stay pinned at `implementing`
+    # forever. We deliberately return `ready_to_merge`, never `merged` — there
+    # is no merge evidence here, only a completion claim.
+    #
+    # Gated on an EMPTY pr_state so real git evidence always wins: a spec whose
+    # branch exists but is not merged keeps walking the artifact ladder below.
+    if [[ -z "$pr_state" ]]; then
+        local declared_status
+        declared_status="$(parser::spec_frontmatter_value "$spec_md" spec_status)"
+        if [[ "$declared_status" == "implemented" ]]; then
+            printf 'ready_to_merge\n'
+            return 0
+        fi
+    fi
+
     local has_red_team=0 has_analyze=0
     if compgen -G "${spec_dir%/}/red-team*.md" >/dev/null; then
         has_red_team=1
@@ -272,6 +291,42 @@ parser::lifecycle_phase() {
     fi
 
     printf 'specifying\n'
+}
+
+# ---------------------------------------------------------------------------
+# parser::spec_frontmatter_value <spec_md_path> <key>
+#
+# Echo the value of a top-level <key> from spec.md's YAML frontmatter, or
+# nothing.
+#
+# Only a frontmatter block that starts on line 1 with a bare `---` is
+# considered, and only a column-0 `<key>:` inside it — an indented key belongs
+# to a nested mapping and is ignored. Surrounding single or double quotes, a
+# trailing `# comment`, and trailing whitespace are stripped. Files with no
+# frontmatter, or whose frontmatter lacks the key, echo nothing and return 0,
+# so callers can treat "absent" and "empty" the same way.
+#
+# No YAML parser is introduced; this is the same awk style as the neighbouring
+# parser helpers.
+# ---------------------------------------------------------------------------
+parser::spec_frontmatter_value() {
+    local spec_md="$1" key="$2"
+    [[ -f "$spec_md" && -n "$key" ]] || return 0
+    awk -v key="$key" '
+        NR == 1 { if ($0 != "---") exit; in_fm = 1; next }
+        in_fm && $0 == "---" { exit }
+        in_fm && index($0, key ":") == 1 {
+            line = substr($0, length(key) + 2)
+            sub(/^[[:space:]]+/, "", line)
+            sub(/[[:space:]]*#.*$/, "", line)
+            sub(/[[:space:]]+$/, "", line)
+            if (line ~ /^".*"$/ || line ~ /^\x27.*\x27$/) {
+                line = substr(line, 2, length(line) - 2)
+            }
+            if (line != "") { print line }
+            exit
+        }
+    ' "$spec_md"
 }
 
 # ---------------------------------------------------------------------------
